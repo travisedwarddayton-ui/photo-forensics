@@ -1,0 +1,7 @@
+[0]volume=0.10[d1];
+[1]volume=0.07[d2];
+[2]volume=0.05,highpass=f=180,lowpass=f=6000[air];
+[3]afade=t=in:st=0:d=0.12,afade=t=out:st=0.30:d=0.28,highpass=f=320,volume=0.38,adelay=42500[w1];
+[4]afade=t=in:st=0:d=0.18,afade=t=out:st=0.45:d=0.45,highpass=f=220,volume=0.38,adelay=49200[w2];
+[5]afade=t=out:st=0.15:d=1.25,lowpass=f=190,volume=0.5,adelay=50100[imp];
+[d1][d2][air][w1][w2][imp]amix=inputs=6:duration=longest:normalize=0,afade=t=out:st=74:d=2.2[a]

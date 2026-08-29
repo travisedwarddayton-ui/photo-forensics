@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Photo Forensics — Case Board (CSI grade)</title>
+<style>
+  :root{
+    --bg:#070a0f; --panel:#0c121b; --line:#1c2836; --ink:#c8d6e5;
+    --cy:#3fe0d0; --am:#f4b740; --rd:#ff5470; --dim:#5a6b7e; --bat:#f4b740;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{background:#000;overflow:hidden;height:100%}
+  #stage{position:absolute;top:50%;left:50%;width:1920px;height:1080px;
+    transform:translate(-50%,-50%) scale(var(--s,1));transform-origin:center;
+    background:radial-gradient(120% 120% at 50% 0%,#0f1622 0%,var(--bg) 62%);
+    color:var(--ink);font-family:var(--mono);overflow:hidden;
+    /* CSI grade: contrast + saturation lift (teal/amber) */
+    filter:contrast(1.09) saturate(1.08) brightness(1.02)}
+  #stage.punch{animation:punch .5s cubic-bezier(.2,.8,.2,1)}
+  @keyframes punch{0%{transform:translate(-50%,-50%) scale(calc(var(--s,1)*1.035))}100%{transform:translate(-50%,-50%) scale(var(--s,1))}}
+  .layer{position:absolute;inset:0;opacity:0;transition:opacity .8s ease}
+  .layer.on{opacity:1}
+  /* chiaroscuro grade: colored kicker glows + deep vignette */
+  .grade{position:absolute;inset:0;pointer-events:none;z-index:55;
+    background:
+      radial-gradient(60% 45% at 8% 4%, rgba(63,224,208,.16), transparent 60%),
+      radial-gradient(70% 55% at 96% 100%, rgba(244,183,64,.14), transparent 62%),
+      radial-gradient(50% 40% at 100% 6%, rgba(63,224,208,.10), transparent 60%);
+    mix-blend-mode:screen}
+  .scan{position:absolute;inset:0;pointer-events:none;z-index:60;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+  .vig{position:absolute;inset:0;pointer-events:none;z-index:59;
+    box-shadow:inset 0 0 300px 60px rgba(0,0,0,.9)}
+  #flash{position:absolute;inset:0;pointer-events:none;z-index:70;background:#cfeeff;opacity:0}
+  .hud{position:absolute;z-index:58;font-size:15px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+  #hudTL{top:34px;left:44px}
+  #hudTR{top:34px;right:44px;text-align:right}
+  #hudBL{bottom:32px;left:44px}
+  #hudBR{bottom:32px;right:44px;text-align:right;color:var(--cy)}
+  .tick{color:var(--cy)}
+  .bar{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:58;
+    width:520px;height:3px;background:#12202c}
+  .bar>i{display:block;height:100%;width:0;background:var(--cy);box-shadow:0 0 10px var(--cy)}
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .kick{font-size:20px;letter-spacing:.5em;color:var(--cy);text-transform:uppercase;margin-bottom:26px}
+  .big{font-size:96px;font-weight:800;letter-spacing:-.01em;line-height:1.02;color:#eaf2fb;text-shadow:0 0 40px rgba(63,224,208,.25)}
+  .sub{font-size:22px;color:var(--dim);margin-top:26px;letter-spacing:.06em}
+  .amber{color:var(--am)} .cyan{color:var(--cy)} .red{color:var(--rd)}
+  .grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);
+    grid-template-rows:repeat(3,1fr);gap:26px;padding:118px 120px}
+  .card{position:relative;border:1px solid var(--line);background:var(--panel);
+    opacity:0;transform:translateY(26px) scale(.96);overflow:hidden;box-shadow:0 0 0 0 rgba(63,224,208,0)}
+  .card img{width:100%;height:100%;object-fit:cover;filter:saturate(.95) contrast(1.05)}
+  .card .cap{position:absolute;left:0;bottom:0;right:0;padding:8px 12px;font-size:13px;
+    letter-spacing:.05em;background:linear-gradient(0deg,rgba(6,10,16,.94),transparent);color:var(--cy)}
+  .card .idx{position:absolute;top:8px;left:10px;font-size:12px;color:var(--am);letter-spacing:.1em}
+  .card.reveal{opacity:1;transform:none;transition:opacity .45s cubic-bezier(.2,.8,.2,1),transform .45s cubic-bezier(.2,.8,.2,1);
+    box-shadow:0 0 22px -4px rgba(63,224,208,.4)}
+  .head{position:absolute;top:44px;left:120px;font-size:26px;letter-spacing:.28em;
+    text-transform:uppercase;color:#eaf2fb}
+  .head b{color:var(--cy)} .head .n{color:var(--dim);font-size:16px;margin-left:14px}
+  .meta{position:absolute;top:150px;left:120px;right:120px;font-size:20px;line-height:2.1}
+  .meta .k{color:var(--dim);display:inline-block;width:290px}
+  .meta .v{color:var(--ink)} .meta .hi{color:var(--am)}
+  .meta .row{opacity:0;transform:translateX(-18px);transition:.4s}
+  .meta .row.on{opacity:1;transform:none}
+  .tl{position:absolute;left:160px;right:160px;top:52%;height:2px;background:var(--line)}
+  .tl .axis{position:absolute;top:-1px;height:4px;background:var(--cy);width:0;box-shadow:0 0 12px var(--cy)}
+  .ev{position:absolute;top:-9px;width:18px;height:18px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--am);transform:translate(-50%,0) scale(0);transition:.4s}
+  .ev.on{transform:translate(-50%,0) scale(1)}
+  .ev.cluster{border-color:var(--cy);box-shadow:0 0 14px var(--cy)}
+  .win{position:absolute;top:-64px;height:52px;border:1px dashed var(--am);border-bottom:none;opacity:0;transition:.6s}
+  .win.on{opacity:.7} .win span{position:absolute;top:-26px;left:50%;transform:translateX(-50%);font-size:14px;color:var(--am);white-space:nowrap}
+  .map{position:absolute;top:150px;left:120px;right:120px;bottom:110px;overflow:hidden;
+    border:1px solid var(--line);background:
+      linear-gradient(0deg,transparent 96%,rgba(63,224,208,.06) 100%) 0 0/100% 44px,
+      linear-gradient(90deg,transparent 96%,rgba(63,224,208,.06) 100%) 0 0/44px 100%,
+      radial-gradient(120% 90% at 30% 20%,#0c151d,#070a0f)}
+  .sea{position:absolute;left:0;right:0;bottom:0;height:34%;background:
+      linear-gradient(0deg,rgba(63,224,208,.10),transparent);border-top:1px solid rgba(63,224,208,.18)}
+  .sweep{position:absolute;left:0;top:0;width:100%;height:120px;pointer-events:none;
+    background:linear-gradient(0deg,transparent,rgba(63,224,208,.18),transparent);opacity:0}
+  .pin{position:absolute;transform:translate(-50%,-50%);opacity:0;transition:.5s}
+  .pin.on{opacity:1}
+  .pin .dot{width:16px;height:16px;border-radius:50%;background:var(--am);
+    box-shadow:0 0 0 6px rgba(244,183,64,.14),0 0 18px var(--am)}
+  .pin.sit .dot{background:var(--rd);box-shadow:0 0 0 6px rgba(255,84,112,.16),0 0 20px var(--rd)}
+  .pin .lb{position:absolute;left:22px;top:-6px;font-size:15px;color:var(--ink);white-space:nowrap}
+  .pin .lb small{display:block;color:var(--dim);font-size:12px;letter-spacing:.08em}
+  .ping{position:absolute;left:50%;top:50%;width:16px;height:16px;border-radius:50%;
+    transform:translate(-50%,-50%);border:2px solid var(--am);animation:ping 1.6s ease-out infinite}
+  .pin.sit .ping{border-color:var(--rd)}
+  @keyframes ping{0%{opacity:.9;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(6)}}
+  .enh{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .enhwrap{position:relative;width:1180px;height:790px;border:1px solid var(--line);overflow:hidden;background:#000;
+    box-shadow:0 0 60px -10px rgba(63,224,208,.25)}
+  .enhwrap img{position:absolute;left:50%;top:50%;width:1180px;
+    transform:translate(-50%,-50%) scale(1);transform-origin:50% 24%;
+    transition:transform 2.9s cubic-bezier(.5,0,.15,1),filter 2.9s;filter:contrast(1.02) saturate(1.05)}
+  /* stage 1 = fast whip snap, stage 2 = the dive-through */
+  .enhwrap.zoom img{transform:translate(-50%,-50%) scale(4.4);transform-origin:50% 22%;
+    transition:transform .72s cubic-bezier(.85,0,.15,1),filter .72s;filter:contrast(1.14) saturate(1.2)}
+  .enhwrap.dive img{transform:translate(-50%,-50%) scale(11);transform-origin:50% 21%;
+    transition:transform 1.1s cubic-bezier(.7,0,.3,1);filter:contrast(1.2) saturate(1.3) brightness(1.1)}
+  .retic{position:absolute;left:50%;top:22%;width:150px;height:150px;transform:translate(-50%,-50%);
+    border:1px solid var(--cy);opacity:0;transition:.4s;box-shadow:0 0 20px rgba(63,224,208,.4)}
+  .retic:before,.retic:after{content:'';position:absolute;background:var(--cy)}
+  .retic:before{left:50%;top:0;bottom:0;width:1px;transform:translateX(-50%)}
+  .retic:after{top:50%;left:0;right:0;height:1px;transform:translateY(-50%)}
+  .retic.on{opacity:.85}
+  .enhtag{position:absolute;bottom:16px;left:18px;font-size:16px;color:var(--cy);letter-spacing:.2em;z-index:3}
+  .reveal-box{max-width:1180px;text-align:center}
+  .factline{font-size:26px;line-height:1.9;color:var(--ink)}
+  .factline .h{color:var(--am);font-weight:700}
+  .prof{position:absolute;top:150px;left:120px;right:120px;font-size:24px;line-height:2}
+  .prof .row{opacity:0;transform:translateX(-16px);transition:.4s;padding:6px 0;border-bottom:1px solid #101a24}
+  .prof .row.on{opacity:1;transform:none}
+  .prof .lab{color:var(--cy);display:inline-block;width:340px;letter-spacing:.12em;text-transform:uppercase;font-size:17px}
+  .cite{position:absolute;bottom:40px;left:120px;font-size:14px;color:var(--dim);letter-spacing:.05em}
+  .method{position:absolute;bottom:70px;left:0;right:0;text-align:center;font-size:14px;color:var(--dim);letter-spacing:.14em}
+  .blink{animation:bl 1s steps(2) infinite}@keyframes bl{50%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="a0"><div class="center">
+    <div class="kick">Case&nbsp;File&nbsp;// PHF-01</div>
+    <div class="big">9 Photos.<br><span class="cyan">One Life.</span></div>
+    <div class="sub">One phone. Zero labels. Everything they didn't mean to tell us.<span class="blink">_</span></div>
+  </div></div>
+
+  <div class="layer" id="a1">
+    <div class="head"><b>EXHIBIT</b> — RAW FRAMES<span class="n">9 items · iPhone 16 Pro Max</span></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="layer" id="a2">
+    <div class="head"><b>EXTRACT</b> — EMBEDDED METADATA<span class="n">EXIF · GPS · gain-map</span></div>
+    <div class="meta" id="meta"></div>
+  </div>
+
+  <div class="layer" id="a3">
+    <div class="head"><b>SEQUENCE</b> — CAPTURE TIMELINE<span class="n">two visit-windows, ~10 months apart</span></div>
+    <div class="tl" id="tl"><div class="axis" id="axis"></div></div>
+  </div>
+
+  <div class="layer" id="a4">
+    <div class="head"><b>LOCATE</b> — GPS FIX<span class="n">4 sites · greater Barcelona</span></div>
+    <div class="map" id="map"><div class="sea"></div><div class="sweep" id="sweep"></div></div>
+  </div>
+
+  <div class="layer" id="a5">
+    <div class="head"><b>ENHANCE</b> — FRAME IMG_0035<span class="n">Sitges · seafront</span></div>
+    <div class="enh"><div class="enhwrap" id="enhwrap">
+      <img src="../thumbs/IMG_0035.jpg" alt="">
+      <div class="retic" id="retic"></div>
+      <div class="enhtag" id="enhtag">SCANNING…</div>
+    </div></div>
+  </div>
+
+  <div class="layer" id="a6"><div class="center"><div class="reveal-box">
+    <div class="kick red">Match&nbsp;Found</div>
+    <div class="factline" id="revealText"></div>
+  </div></div></div>
+
+  <div class="layer" id="a7">
+    <div class="head"><b>RECONSTRUCT</b> — SUBJECT PROFILE</div>
+    <div class="prof" id="prof"></div>
+    <div class="cite">Sources: bacardilimited.com · sitgeshillsvillas.com · OpenStreetMap reverse-geocode · EXIF (verified)</div>
+  </div>
+
+  <div class="layer" id="a8"><div class="center">
+    <div class="big">From noise,<br><span class="amber">structure.</span></div>
+    <div class="sub">Photo Forensics — a data-architecture teardown</div>
+    <div class="method">shot in the CSI visual language · snap-zoom · chiaroscuro grade · teal/amber</div>
+  </div></div>
+
+  <div class="grade"></div><div class="scan"></div><div class="vig"></div><div id="flash"></div>
+  <div class="hud" id="hudTL">PHF-01 · REC <span class="tick blink">●</span></div>
+  <div class="hud" id="hudTR">iPhone 16 Pro Max<br>6.765mm ƒ/1.78</div>
+  <div class="hud" id="hudBL">CATALUNYA · ES</div>
+  <div class="hud" id="hudBR">INIT</div>
+  <div class="bar"><i id="prog"></i></div>
+</div>
+
+<script>
+const FRAMES=[
+ {id:'IMG_0010',t:'2025-03-08 14:58',pl:'Barcelona · Eixample',lat:41.3962,lon:2.1683,lab:'Florist stall',cat:'flowers'},
+ {id:'IMG_0064',t:'2025-03-09 11:53',pl:"l'Hospitalet · Bellvitge",lat:41.3502,lon:2.1041,lab:'Circus ring',cat:'circus'},
+ {id:'IMG_0066',t:'2025-03-09 12:00',pl:"l'Hospitalet · Bellvitge",lat:41.3502,lon:2.1041,lab:'Circus troupe',cat:'circus'},
+ {id:'IMG_0067',t:'2025-03-09 12:00',pl:"l'Hospitalet · Bellvitge",lat:41.3502,lon:2.1041,lab:'Acrobats',cat:'circus'},
+ {id:'IMG_9689',t:'2026-01-23 17:37',pl:'Esplugues de Ll.',lat:41.3834,lon:2.0960,lab:'Vichy Catalan',cat:'home'},
+ {id:'IMG_9692',t:'2026-01-23 18:29',pl:'Esplugues de Ll.',lat:41.3834,lon:2.0960,lab:'Living room',cat:'home'},
+ {id:'IMG_0032',t:'2026-01-31 15:08',pl:'Sitges · seafront',lat:41.2345,lon:1.8072,lab:'Monument',cat:'sitges'},
+ {id:'IMG_0035',t:'2026-01-31 15:08',pl:'Sitges · seafront',lat:41.2345,lon:1.8072,lab:'Bat emblem',cat:'sitges'},
+ {id:'IMG_0036',t:'2026-01-31 15:08',pl:'Sitges · seafront',lat:41.2345,lon:1.8072,lab:'Sea view',cat:'sitges'},
+];
+const S=id=>document.getElementById(id);
+const stage=S('stage');
+function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.setProperty('--s',s)}
+addEventListener('resize',fit);fit();
+
+S('grid').innerHTML=FRAMES.map((f,i)=>
+ `<div class="card" data-i="${i}"><img src="../thumbs/${f.id}.jpg"><span class="idx">0${i+1}</span><span class="cap">${f.lab}</span></div>`).join('');
+S('meta').innerHTML=[
+ ['DEVICE','Apple iPhone 16 Pro Max','hi'],
+ ['LENS','back dual wide · 6.765 mm ƒ/1.78',''],
+ ['FRAMES','9 · all carry GPS + HDR gain-map',''],
+ ['SPATIAL / STEREO','none — flat HDR (depth = estimated only)','hi'],
+ ['CAPTURE SPAN','2025-03-08 → 2026-01-31 (329 days)','hi'],
+ ['DISTINCT SITES','4 · all Catalunya / greater Barcelona',''],
+].map(r=>`<div class="row"><span class="k">${r[0]}</span><span class="v ${r[2]}">${r[1]}</span></div>`).join('');
+S('prof').innerHTML=[
+ ['Base','Greater-Barcelona resident — local, not tourist (Vichy Catalan, city flower market, Sitges day-trip)'],
+ ['Household','Family with children — circus outing + Lego/toys at home'],
+ ['Rhythm','Two documented windows: early-spring 2025 · mid-winter 2026'],
+ ['Range','Barcelona · l\'Hospitalet · Esplugues · Sitges — a ~40 km arc'],
+ ['The tell','A seafront snapshot → the Bacardí bat → Facundo Bacardí, Sitges-born rum founder'],
+].map(r=>`<div class="row"><span class="lab">${r[0]}</span><span>${r[1]}</span></div>`).join('');
+
+const tl=S('tl');
+const t0=new Date('2025-03-08').getTime(), t1=new Date('2026-02-02').getTime();
+const xOf=ts=>((new Date(ts.replace(' ','T')).getTime()-t0)/(t1-t0))*100;
+FRAMES.forEach((f,i)=>{const e=document.createElement('div');e.className='ev'+(f.cat==='sitges'?' cluster':'');
+ e.style.left=xOf(f.t)+'%';tl.appendChild(e);});
+[['2025-03-08','2025-03-09','MAR 2025 · flowers + circus'],
+ ['2026-01-23','2026-01-31','JAN 2026 · home + Sitges']].forEach(w=>{
+ const a=((new Date(w[0]).getTime()-t0)/(t1-t0))*100, b=((new Date(w[1]).getTime()-t0)/(t1-t0))*100;
+ const d=document.createElement('div');d.className='win';d.style.left=a+'%';d.style.width=Math.max(b-a,1.5)+'%';
+ d.innerHTML=`<span>${w[2]}</span>`;tl.appendChild(d);});
+const map=S('map');
+const mx=lon=>((lon-1.75)/(2.22-1.75))*100, my=lat=>(1-(lat-41.20)/(41.42-41.20))*100;
+const sites=[...new Map(FRAMES.map(f=>[f.pl,f])).values()];
+sites.forEach(f=>{const p=document.createElement('div');p.className='pin'+(f.cat==='sitges'?' sit':'');
+ p.style.left=mx(f.lon)+'%';p.style.top=my(f.lat)+'%';
+ const n=FRAMES.filter(x=>x.pl===f.pl).length;
+ p.innerHTML=`<div class="dot"><div class="ping"></div></div><div class="lb">${f.pl}<small>${n} frame${n>1?'s':''} · ${f.t.slice(0,7)}</small></div>`;
+ map.appendChild(p);});
+
+S('revealText').innerHTML=
+ `Sculpture: <span class="h">"Looking into the Future"</span> — Lorenzo Quinn, 2009.<br>`+
+ `The bat is the mark of <span class="h">BACARDÍ</span>.<br>`+
+ `It honors <span class="h">Facundo Bacardí Massó</span> — born in Sitges,<br>`+
+ `emigrated to Cuba 1830, founded BACARDÍ rum in <span class="h">1862</span>.<br>`+
+ `<span style="color:var(--dim);font-size:20px">One tourist photo → a 160-year global origin story.</span>`;
+
+// ---------- director ----------
+const layers=['a0','a1','a2','a3','a4','a5','a6','a7','a8'];
+function show(id){layers.forEach(l=>S(l).classList.toggle('on',l===id))}
+// CSI match-cut: quick flash + stage snap-punch on transition
+function cut(id,white){
+ const f=S('flash'); f.style.background=white||'#cfeeff';
+ f.style.transition='none'; f.style.opacity='.55';
+ requestAnimationFrame(()=>{f.style.transition='opacity .32s ease';f.style.opacity='0';});
+ stage.classList.remove('punch'); void stage.offsetWidth; stage.classList.add('punch');
+ show(id);
+}
+const prog=S('prog'), phase=S('hudBR');
+const at=(ms,fn)=>setTimeout(fn,ms);
+const total=76000; let START;
+setInterval(()=>{if(START)prog.style.width=Math.min(100,(performance.now()-START)/total*100)+'%'},80);
+
+function run(){
+ START=performance.now();
+ show('a0');phase.textContent='COLD OPEN';
+ at(5200,()=>{cut('a1');phase.textContent='EXHIBIT';
+   document.querySelectorAll('#grid .card').forEach((c,i)=>at(i*250,()=>c.classList.add('reveal')));});
+ at(13500,()=>{cut('a2');phase.textContent='EXTRACT';
+   document.querySelectorAll('#meta .row').forEach((r,i)=>at(i*520,()=>r.classList.add('on')));});
+ at(22500,()=>{cut('a3');phase.textContent='SEQUENCE';
+   at(300,()=>{S('axis').style.transition='width 2.4s ease';S('axis').style.width='100%';});
+   document.querySelectorAll('#tl .ev').forEach((e,i)=>at(500+i*260,()=>e.classList.add('on')));
+   document.querySelectorAll('#tl .win').forEach((w,i)=>at(2600+i*600,()=>w.classList.add('on')));});
+ at(31500,()=>{cut('a4');phase.textContent='LOCATE';
+   // establishing sweep
+   const sw=S('sweep');sw.style.opacity='1';sw.style.transition='transform 2.2s linear';
+   sw.style.transform='translateY(0)';requestAnimationFrame(()=>sw.style.transform='translateY(560px)');
+   at(2400,()=>sw.style.opacity='0');
+   document.querySelectorAll('#map .pin').forEach((p,i)=>at(500+i*650,()=>p.classList.add('on')));});
+ at(41000,()=>{cut('a5');phase.textContent='ENHANCE';   // the CSI shot
+   at(650,()=>{S('retic').classList.add('on');S('enhtag').textContent='LOCK · emblem';});
+   at(1500,()=>{S('enhwrap').classList.add('zoom');S('enhtag').textContent='SNAP · ×4.4';});   // whip snap
+   at(3200,()=>{S('enhtag').textContent='IDENTIFY → chiroptera / heraldic';});});
+ // dive-through into the reveal (match cut on white flash)
+ at(49200,()=>{S('enhwrap').classList.add('dive');S('enhtag').textContent='DIVE → decode';});
+ at(50100,()=>{cut('a6','#ffffff');phase.textContent='MATCH';});
+ at(61000,()=>{cut('a7');phase.textContent='PROFILE';
+   document.querySelectorAll('#prof .row').forEach((r,i)=>at(i*680,()=>r.classList.add('on')));});
+ at(70000,()=>{cut('a8');phase.textContent='FIN';});
+ at(total,()=>{if(!location.search.includes('norepeat'))location.reload();});
+}
+addEventListener('load',()=>at(400,run));
+</script>
+</body>
+</html>
